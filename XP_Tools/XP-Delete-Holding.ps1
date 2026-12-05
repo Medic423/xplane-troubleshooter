@@ -2,9 +2,8 @@
   XP-Delete-Holding.ps1
   ---------------------
   PERMANENTLY deletes the holding folders:
-      <X-Plane>\Troubleshooter_Holding   (where "Fix Install Problems.bat" moves things)
-      <X-Plane>\Scenery_Holding, Aircraft_Holding   (from the 2026-11 cleanup)
-  After this, "Undo Last Fix.bat" can no longer put those items back.
+      <X-Plane>\Troubleshooter_Holding   (where "Fix install problems" (menu option 4) moves things)
+  After this, "Undo the last fix" (menu option 5) can no longer put those items back.
   Nothing else is touched. Shortcuts (links) inside are removed as shortcuts only -
   whatever they point to is never followed or deleted.
   Asks you to type DELETE first.
@@ -24,7 +23,9 @@ if (-not $XPRoot) {
     }
 }
 
-$Targets = @('Troubleshooter_Holding', 'Scenery_Holding', 'Aircraft_Holding') | ForEach-Object { Join-Path $XPRoot $_ } | Where-Object { Test-Path -LiteralPath $_ }
+# Only the folder this tool creates. (Scenery_Holding / Aircraft_Holding were one-off folders from Chuck's 2026-11
+# cleanup; another user could have folders with those names from something else, so they are left alone.)
+$Targets = @('Troubleshooter_Holding') | ForEach-Object { Join-Path $XPRoot $_ } | Where-Object { Test-Path -LiteralPath $_ }
 $Targets = @($Targets)
 if ($Targets.Count -eq 0) { Write-Host "There are no holding folders. Nothing to do." -ForegroundColor Green; exit 0 }
 
@@ -35,7 +36,7 @@ foreach ($t in $Targets) {
     Get-ChildItem -LiteralPath $t -Force -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "      $($_.Name)" -ForegroundColor DarkGray }
 }
 Write-Host ""
-Write-Host "After this, 'Undo Last Fix.bat' can't put these items back." -ForegroundColor Yellow
+Write-Host "After this, 'Undo the last fix' can't put these items back." -ForegroundColor Yellow
 $ok = Read-Host "Type DELETE (in capitals) to delete them, or anything else to cancel"
 if ($ok -cne 'DELETE') { Write-Host "Cancelled. Nothing deleted."; exit 0 }
 
@@ -55,7 +56,7 @@ function Remove-Safely([string]$path) {
 }
 
 foreach ($t in $Targets) {
-    Write-Host "Deleting $t ... (the big AutoOrtho folder can take a minute or two)"
+    Write-Host "Deleting $t ... (large folders can take a minute or two)"
     try { Remove-Safely $t } catch { Write-Host "  Problem: $($_.Exception.Message)" -ForegroundColor Yellow }
     if (Test-Path -LiteralPath $t) {
         $left = @(Get-ChildItem -LiteralPath $t -Force -ErrorAction SilentlyContinue | ForEach-Object Name)

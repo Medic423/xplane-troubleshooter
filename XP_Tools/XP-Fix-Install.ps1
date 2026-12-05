@@ -10,7 +10,7 @@
      (same drive, so moves are instant). Scenery packs are only switched off in
      scenery_packs.ini, never moved.
   4. Every change is written to a record in XP_Tools\Fix_Records, so
-     "Undo Last Fix.bat" can put everything back exactly as it was.
+     "Undo the last fix" (menu option 5) can put everything back exactly as it was.
 
   X-Plane must be closed while this runs.
 #>
@@ -187,7 +187,7 @@ if ($items.Count -eq 0) {
     exit 0
 }
 Write-Host ("I can fix {0} of the things the check found. I'll go through them one at a time." -f $items.Count) -ForegroundColor Cyan
-Say "For each one I'll show exactly what I would do, and do nothing unless you type Y. Nothing is deleted: anything I move goes to $(Rel $Hold). Scenery packs are only switched off. 'Undo Last Fix.bat' puts everything back." ''
+Say "For each one I'll show exactly what I would do, and do nothing unless you type Y. Nothing is deleted: anything I move goes to $(Rel $Hold). Scenery packs are only switched off. 'Undo the last fix' (menu option 5) puts everything back." ''
 
 # ---------- 2. go through them ----------
 $done = 0; $skipped = 0; $failed = 0; $n = 0
@@ -231,7 +231,7 @@ if ($Record.steps.Count -gt 0) {
     foreach ($s in $Record.steps) { Say $s.desc '  - ' }
     Write-Host ""
     if (Test-Path -LiteralPath $Hold) { Say "Moved items are in: $Hold" '' }
-    Say "Next: start X-Plane and fly a short test. If anything is wrong, quit X-Plane and run 'Undo Last Fix.bat' - it puts everything back. When you're happy, 'Delete Holding Folders.bat' can delete the holding folder (it asks you to type DELETE)." ''
+    Say "Next: start X-Plane and fly a short test. If anything is wrong, quit X-Plane and run 'Undo the last fix' (option 5 in the Troubleshooter menu) - it puts everything back. When you're happy, 'Delete the holding folder' (menu option 6) can delete it (it asks you to type DELETE)." ''
 } else {
     Write-Host "Nothing was changed."
 }

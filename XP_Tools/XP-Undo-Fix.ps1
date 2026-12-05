@@ -1,7 +1,7 @@
 <#
   XP-Undo-Fix.ps1
   ---------------
-  Puts back the most recent changes made by "Fix Install Problems.bat":
+  Puts back the most recent changes made by "Fix install problems" (menu option 4):
   moves items back from the holding folder to where they were, and turns
   scenery packs back on. Shows what it will do and asks first.
 

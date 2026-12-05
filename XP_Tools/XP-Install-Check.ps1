@@ -8,7 +8,7 @@
   REPORT ONLY: it never moves, renames or deletes anything.
 
   Writes:  <X-Plane>\XP_Tools\Install_Check_<date_time>.txt
-  -PlanOut <file>: also writes the findings that "Fix Install Problems.bat" can fix
+  -PlanOut <file>: also writes the findings that "Fix install problems" (menu option 4) can fix
                    (used by XP-Fix-Install.ps1; this script still changes nothing).
 #>
 
@@ -48,12 +48,12 @@ if (-not (Test-Path -LiteralPath $OutDir)) { New-Item -ItemType Directory -Path 
 $S = [string][IO.Path]::DirectorySeparatorChar
 $Findings = New-Object System.Collections.Generic.List[object]
 function Add-Finding([string]$Sev, [string]$Area, [string]$Item, [string]$What, [string[]]$Fix, $Act = $null) {
-    # $Act (optional) = what "Fix Install Problems.bat" can do about it:
+    # $Act (optional) = what "Fix install problems" (menu option 4) can do about it:
     #   @{ kind='move'; paths=@(...) }            move to the holding folder
     #   @{ kind='unnest'; outer=..; inner=.. }     outer folder to holding, inner one up to outer's level
     #   @{ kind='disable'; packs=@(names) }        turn packs off in scenery_packs.ini
     #   @{ kind='choose'; options=@(@{ label=..; act=@{...} }, ...) }
-    if ($Act) { $Fix = @($Fix) + @("Or let 'Fix Install Problems.bat' do this for you. It shows what it will do, asks first, and can undo it.") }
+    if ($Act) { $Fix = @($Fix) + @("Or let 'Fix install problems' (option 4 in the Troubleshooter menu) do this for you. It shows what it will do, asks first, and can undo it.") }
     $Findings.Add([pscustomobject]@{ Sev = $Sev; Area = $Area; Item = $Item; What = $What; Fix = $Fix; Act = $Act })
 }
 function MoveAct([string[]]$paths) { return @{ kind = 'move'; paths = @($paths) } }
@@ -607,14 +607,14 @@ if (Test-Path -LiteralPath $Park) {
                     "($(Join-Some $parkedParts 6)). It may not work properly until it's whole again. This happens when a file was in use during Safe Mode (often a helper app that runs in the background).") @(
                     'Quit X-Plane.',
                     'Close any helper app that belongs to this plugin (look in the system tray, the small icons by the clock - for AFC_Bridge that''s the Honeycomb Configurator).',
-                    'Run "X-Plane Safe Mode.bat" and choose 2 (Leave Safe Mode). It merges the missing pieces back without overwriting anything.',
+                    'Run Safe Mode (option 7 in the Troubleshooter menu) and choose 2 (Leave Safe Mode). It merges the missing pieces back without overwriting anything.',
                     'Run this check again to confirm.')
             }
         }
         $notInst = @($items | Where-Object { -not (Test-Path -LiteralPath (Join-Path $PlDir $_.Name)) } | ForEach-Object { $_.Name })
         if ($notInst.Count -gt 0) {
             Add-Finding 'WARNING' 'Plugins' (Rel $set.FullName) ("Safe Mode is still holding these plugins outside X-Plane, so they won't load: " + (Join-Some $notInst 10) + ".") @(
-                'If your test is finished: quit X-Plane, run "X-Plane Safe Mode.bat" and choose 2 (Leave Safe Mode).')
+                'If your test is finished: quit X-Plane, run Safe Mode (option 7 in the Troubleshooter menu) and choose 2 (Leave Safe Mode).')
         }
     }
 }
