@@ -1,0 +1,9 @@
+X-PLANE TROUBLESHOOTER 1.0 beta 1
+=================================
+
+This zip has two folders:
+   XP_Tools       - copy into your X-Plane 12 folder (the one with X-Plane.exe)
+   XPLoadMonitor  - copy into X-Plane 12\Resources\plugins
+
+Full step-by-step instructions: open XP_Tools\README.txt (section 1).
+Then double-click XP_Tools\X-Plane Troubleshooter.bat.
