@@ -1,4 +1,4 @@
-X-PLANE TROUBLESHOOTER 1.0 beta 1
+X-PLANE TROUBLESHOOTER 1.0 beta 2
 =================================
 
 This zip has two folders:
