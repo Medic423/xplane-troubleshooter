@@ -1,5 +1,6 @@
-X-PLANE TROUBLESHOOTER  1.0 beta 1
+X-PLANE TROUBLESHOOTER  1.0 beta 3
 ==================================================
+Your post-flight walkaround for X-Plane.
 For X-Plane 12 on Windows 10 or 11.
 
 It helps you find out WHY X-Plane stutters, freezes, loses frame rate or
@@ -16,7 +17,7 @@ Plain promises:
 Want it to only look, never touch?
    If you'd rather it never changes anything in your X-Plane setup:
    1. Use only "Flight report" (menu option 2) and "Install Check"
-      (menu option 3). Both only read your files and write a text report.
+      (menu option 3). Both only read your files and write a report.
    2. In X-Plane, open Plugins > X-Plane Troubleshooter and untick
       "Back up settings when X-Plane starts".
    3. Don't use menu options 1 or 4 to 8.
@@ -90,16 +91,20 @@ any of them in Notepad to see exactly what they do.
    1a. See a stutter or a freeze? In X-Plane choose Plugins > X-Plane
        Troubleshooter > Mark this moment. The Flight Report then shows what was
        happening at that exact moment - no need to note the time.
-2. After the flight - still inside X-Plane - press Mark twice quickly (or
-   choose Plugins > X-Plane Troubleshooter > Show flight report). The report
-   opens in a window in X-Plane after 10-30 seconds. Read the FLIGHT
-   HEADLINES at the top.
+2. After the flight - still inside X-Plane - park, set the parking brake and
+   shut the engines down. After 15 seconds a small window asks "View your
+   post-flight walkaround?". Click View report: it opens in a window in
+   X-Plane after 10-30 seconds. Read the AT A GLANCE box at the top.
+   "Open full report (browser)" shows the same report with a chart.
+   You can also ask for it any time: press Mark twice quickly, or choose
+   Plugins > X-Plane Troubleshooter > Show flight report.
    2a. This report covers the flight up to that moment. For the complete one,
        including how the session ended: quit X-Plane, double-click
        "X-Plane Troubleshooter.bat" in XP_Tools, and press 2.
-3. If the report says an add-on problem is likely: quit X-Plane, open
-   "X-Plane Troubleshooter.bat", press 3 (Install Check), then 4 (Fix install
-   problems).
+3. If the report says an add-on problem is likely: choose Plugins > X-Plane
+   Troubleshooter > Run Install Check to look right away (X-Plane keeps
+   running). To fix what it finds: quit X-Plane, open
+   "X-Plane Troubleshooter.bat" and press 4 (Fix install problems).
 
 X-Plane replaces its own log (Log.txt) every time it starts. You don't need to
 worry about that: XPLoadMonitor saves a copy of each flight's Log.txt when
@@ -119,9 +124,20 @@ IN X-PLANE: Plugins > X-Plane Troubleshooter
    Show flight report (up to now)
                       Builds the report in the background (X-Plane keeps
                       running normally) and shows it in a window you can scroll
-                      with the mouse wheel. "Open in Notepad" keeps a copy open
-                      outside X-Plane. Saved as
-                      XP_Tools\Reports\Flight_Report_<date>_so_far.txt
+                      with the mouse wheel. "Open full report (browser)"
+                      opens the browser version with a chart; "Open in
+                      Notepad" keeps a text copy open outside X-Plane. Saved
+                      as XP_Tools\Reports\Flight_Report_<date>_so_far.txt
+                      (and .html)
+   Run Install Check  The same Install Check as menu option 3, without
+                      quitting X-Plane. It runs in the background at low
+                      priority (about a minute) and shows the result in the
+                      same window; "Open full report (browser)" opens the
+                      browser version. It only LOOKS - to fix anything, quit
+                      X-Plane and use option 4. Can also go on a key or
+                      button: search for "install check" in Settings >
+                      Keyboard. Saved as
+                      XP_Tools\Install_Check_<date>_in_sim.txt (and .html)
    Status...          A small window: is the recorder running, how long, how
                       many marks and freezes so far, and how full the graphics
                       card's memory is right now.
@@ -133,6 +149,14 @@ IN X-PLANE: Plugins > X-Plane Troubleshooter
                       into Config_Backups - the same backup as menu option 1.
                       It runs in the background in a few seconds. Status...
                       shows what was saved; option 8 (Restore) puts it back.
+   After each flight  What happens when you've landed, parked, set the
+                      parking brake and shut the engines down (for 15 s):
+                         Ask me if I want the report  (the default) - a small
+                                         window asks; nothing opens unless
+                                         you click View report
+                         Show the report automatically
+                         Do nothing
+                      Remembered in XPLoadMonitor.ini ([AfterFlight] mode=).
    Open Troubleshooter folder   Opens XP_Tools in File Explorer.
 
 THE MENU FILE: X-Plane Troubleshooter.bat
@@ -147,12 +171,20 @@ Quit X-Plane before options 3 to 8.
 
 2  FLIGHT REPORT
    Lists your last 6 flights. Press Enter for the newest, or type a number.
-   The report opens in Notepad. See section 4. Changes nothing.
+   The report opens in your web browser (no internet needed - it's a file on
+   your PC), with a chart of the whole flight. The same report is saved as a
+   text file next to it. See section 4. Changes nothing.
+   If Windows asks "How do you want to open this file?", pick your web
+   browser (Chrome, Edge, Firefox...), tick "Always use this app", and click
+   OK. Windows only asks once.
 
 3  INSTALL CHECK
    Looks through Aircraft, Custom Scenery and plugins for things installed
    the wrong way, and reads X-Plane's log for errors. Writes a report in plain
    English: PROBLEMS first, then WARNINGS, then NOTES. Changes nothing.
+   The report opens in Notepad; a browser version (.html) is saved next to
+   it. You can also run it from inside X-Plane (see "Run Install Check"
+   above).
    It finds things like:
       - aircraft installed twice, or a copy stored inside another copy
       - scenery packs or plugins one folder too deep (X-Plane ignores them)
@@ -208,10 +240,19 @@ Quit X-Plane before options 3 to 8.
 
 4. READING THE FLIGHT REPORT
 --------------------------------------------------
-FLIGHT HEADLINES - the most important findings, in one line each. If this
-   says the flight was smooth, you can stop there.
+Every report comes in two versions with the same facts, side by side in
+XP_Tools\Reports: Flight_Report_<date>.html (opens in your browser, with a
+chart of frame rate and altitude through the whole flight) and
+Flight_Report_<date>.txt (plain text - this is what the window in X-Plane
+shows). The text version runs in this order:
+
+AT A GLANCE - a box at the top with the most important findings, one line
+   each: OK = fine, NOTE = worth knowing, WARN = a problem. If every line
+   says OK, you can stop there.
+YOUR MARKS and PAUSES AND FREEZES come next (see below), so the moments you
+   noticed are explained first.
 FRAME RATE BY PHASE - average FPS on the ground, climbing, cruising,
-   descending and on approach.
+   descending and on approach, with a bar for each and the lowest marked.
 FRAME RATE BY LIGHT - shown when part of the flight was at dusk or at night:
    average FPS in daylight, at dusk/dawn and at night.
 WHAT HELD THE FRAME RATE BACK - for each phase, how busy the graphics card
@@ -242,6 +283,12 @@ MEMORY - how full your graphics card got (video memory) and where.
    memory this is often the first warning sign. Lowering "Texture Quality" one
    step in X-Plane's graphics settings is the usual cure.
 
+PLUGINS - every plugin that loaded (including ones that come with your
+   aircraft or a scenery pack), any that failed to load, and how many pauses
+   X-Plane was busy inside each one. It can't measure each plugin's
+   frame-rate cost from outside X-Plane - for that, use X-Plane's own
+   Plugins > Plugin Admin > Performance tab while flying, or fly the same
+   route once in Safe Mode (option 7) and compare the two reports.
 GRAPHICS SETTINGS - your screen size and the graphics settings X-Plane
    started with, and any you changed during the flight.
 
@@ -256,6 +303,19 @@ YOUR MARKS - one entry for every time you chose "Mark this moment": any
    short to count as a hitch) still shows up - for example when flying into
    cloud or when a city comes into view.
 
+ASK FOR HELP - always at the end of the report. A short summary written to
+   be copied into a forum post or pasted into an AI: your PC (processor,
+   memory, graphics card, screen size, Windows version), X-Plane version and
+   graphics settings, the aircraft and route, frame rate by phase, what
+   happened (headlines, your marks, the worst pauses), what the tool already
+   ruled out, the scenery packs that loaded along your route, your plugins,
+   and what your latest Install Check found (with the time it ran; findings
+   that don't apply to this flight - a scenery pack that wasn't turned on,
+   or a folder that's gone - are left out, with a note). It contains no
+   Windows user name, computer name or folder paths. Copy from the line
+   "ASK FOR HELP" to the end of the report - or, in the browser version,
+   click Copy.
+
 "Brief - only a couple of samples" means XPLoadMonitor only caught one or two
 glimpses during a short pause. Treat it as a clue, not proof.
 
@@ -265,7 +325,7 @@ glimpses during a short pause. Treat it as a clue, not proof.
    Output\XPLoadMonitor\              flight recordings (session_<date>.csv)
    XP_Tools\Reports\                  Flight Reports
    XP_Tools\Reports\Logs\             copies of Log.txt (newest 20)
-   XP_Tools\Install_Check_<date>.txt  Install Check reports
+   XP_Tools\Install_Check_<date>.txt  Install Check reports (and .html)
    XP_Tools\Fix_Records\              what each fix changed (used by Undo)
    Config_Backups\                    settings backups (newest 20)
    Troubleshooter_Holding\            things the fix moved out of the way

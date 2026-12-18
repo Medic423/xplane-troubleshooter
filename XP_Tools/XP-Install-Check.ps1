@@ -10,12 +10,17 @@
   Writes:  <X-Plane>\XP_Tools\Install_Check_<date_time>.txt
   -PlanOut <file>: also writes the findings that "Fix install problems" (menu option 4) can fix
                    (used by XP-Fix-Install.ps1; this script still changes nothing).
+  -OutFile <file>: write the report there instead of XP_Tools\Install_Check_<date_time>.txt
+  -Live:           run from inside X-Plane (the plugin's "Run Install Check" menu item). X-Plane is
+                   running, so Log.txt is this session so far; the report says so.
 #>
 
 param(
     [string]$XPRoot = '',
     [switch]$NoOpen,
-    [string]$PlanOut = ''
+    [string]$PlanOut = '',
+    [string]$OutFile = '',
+    [switch]$Live
 )
 
 $ErrorActionPreference = 'Continue'
@@ -799,6 +804,7 @@ $R.Add('=====================')
 $R.Add("Checked:   $(Get-Date -Format 'yyyy-MM-dd HH:mm')")
 $R.Add("X-Plane:   $XPRoot")
 if ($LogInfo) { foreach ($x in (Wrap $LogInfo 95 '           ')) { $R.Add($x) } }
+if ($Live) { $R.Add('Run from:  inside X-Plane, while it was running. Log.txt notes cover this session so far.') }
 $R.Add("Scanned:   $($Active.Count) aircraft files, $($Packs.Count) Custom Scenery folders, $($Installed.Count) add-on plugins")
 $R.Add('')
 $R.Add("RESULT:    $nP PROBLEM(S)   $nW WARNING(S)   $nI NOTE(S)")
@@ -850,8 +856,102 @@ if ($PlanOut) {
 }
 
 $stamp = Get-Date -Format 'yyyy-MM-dd_HHmm'
-$outFile = Join-Path $OutDir "Install_Check_$stamp.txt"
+# (PowerShell names ignore case: $outFile below IS the -OutFile parameter)
+if ($outFile) {
+    $od = Split-Path -Parent $outFile
+    if ($od -and -not (Test-Path -LiteralPath $od)) { New-Item -ItemType Directory -Path $od -Force | Out-Null }
+} else { $outFile = Join-Path $OutDir "Install_Check_$stamp.txt" }
 $R | Set-Content -LiteralPath $outFile -Encoding ASCII
+
+# =====================================================================
+# THE BROWSER REPORT (2026-12-16): Install_Check_<date_time>.html next to the .txt
+# Same look as the flight report's browser version. One self-contained file: no internet, no scripts.
+# The plugin's report window shows "Open full report (browser)" when this file exists.
+# =====================================================================
+$htmlOut = [IO.Path]::ChangeExtension($outFile, '.html')
+try {
+    function E([string]$t) { return [System.Net.WebUtility]::HtmlEncode($t) }
+    $H = New-Object System.Text.StringBuilder
+    function W([string]$t) { [void]$H.Append($t) }
+    $when = Get-Date
+    W '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+    W ('<title>' + (E ("Install Check " + $when.ToString('yyyy-MM-dd HH:mm'))) + '</title>')
+    W @'
+<style>
+*{box-sizing:border-box}body{margin:0;background:#EEF1F4;color:#14202C;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;font-size:15px}
+a{color:#1F5FBF}.wrap{max-width:1180px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:24px}
+header.top{background:#14202C;color:#F4F6F8}header.top .wrap{padding:12px 24px;flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.brand{font-weight:600;font-size:15px}.brand small{display:block;font-weight:400;font-size:12px;color:#A9B6C4;margin-top:2px}
+.btn{display:inline-block;border-radius:8px;padding:7px 14px;font-size:13px;font-weight:600;text-decoration:none;border:0;cursor:pointer;font-family:inherit}
+.btn.light{background:#26394B;color:#E7ECF1}
+.hero{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
+.hero h1{margin:0;font-size:34px;letter-spacing:.01em}.hero .sub{margin-top:6px;color:#4A5A6A;font-size:14px}
+.pill{border-radius:999px;padding:7px 16px;font-weight:600;font-size:14px}.ok{background:#E6F4EA;color:#14532D}.note{background:#FFF4E5;color:#7C3A06}.warn{background:#FDECEC;color:#7F1D1D}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.tile{background:#fff;border-radius:12px;padding:18px}.tile .k{font-size:13px;color:#4A5A6A}.tile .v{font-family:Consolas,"Cascadia Mono",monospace;font-size:34px;font-weight:600;margin-top:4px}.tile .s{font-size:13px;color:#4A5A6A;margin-top:2px}
+.tile.note{background:#FFF4E5}.tile.note .k,.tile.note .v,.tile.note .s{color:#7C3A06}.tile.warn{background:#FDECEC}.tile.warn .k,.tile.warn .v,.tile.warn .s{color:#7F1D1D}
+.card{background:#fff;border-radius:12px;padding:22px}.card h2{margin:0 0 6px;font-size:22px}.card .lead{margin:0 0 16px;color:#4A5A6A;font-size:14px}
+.find{border:1px solid #DCE3EA;border-radius:10px;padding:16px;margin-top:12px}.find .h{display:flex;gap:10px;align-items:baseline;font-weight:600;flex-wrap:wrap}
+.find .area{color:#4A5A6A;font-weight:400}.find .item{word-break:break-word}.find p{margin:10px 0 0;line-height:1.55;font-size:14px}
+.find .todo{margin:12px 0 0;font-size:13px;font-weight:600;color:#33414F}.find ol{margin:6px 0 0;padding-left:22px;font-size:14px;line-height:1.55}.find ol .more{color:#4A5A6A;margin-top:2px}
+.tag{border-radius:6px;padding:2px 8px;font-size:12px;font-weight:600;flex:none;background:#E8EDF2;color:#33414F}.tag.note{background:#FFF4E5;color:#7C3A06}.tag.warn{background:#FDECEC;color:#7F1D1D}
+.tip{background:#F5F7F9;border-radius:10px;padding:14px 16px;font-size:14px;line-height:1.55;color:#33414F}
+footer{font-size:13px;color:#4A5A6A;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between}
+</style></head><body>
+'@
+    $txtName = [IO.Path]::GetFileName($outFile)
+    W '<header class="top"><div class="wrap"><div class="brand">X-Plane Troubleshooter &middot; Install Check<small>Looks for add-ons installed the wrong way. It only looks: nothing was changed.</small></div>'
+    W ('<div><a class="btn light" href="' + (E $txtName) + '">Text version</a></div></div></header>')
+    W '<div class="wrap">'
+    # hero
+    $sub = @($when.ToString('ddd d MMM yyyy, HH:mm'), $XPRoot, "$($Active.Count) aircraft files, $($Packs.Count) scenery folders, $($Installed.Count) add-on plugins checked")
+    if ($nP -gt 0) { $vClass = 'warn'; $vText = "$nP problem$(if ($nP -ne 1) { 's' }) to fix" }
+    elseif ($nW -gt 0) { $vClass = 'note'; $vText = "$nW warning$(if ($nW -ne 1) { 's' }) to check" }
+    else { $vClass = 'ok'; $vText = 'Everything installed correctly' }
+    W ('<section class="hero"><div><h1>Install Check</h1><div class="sub">' + (E ($sub -join '  |  ')) + '</div></div><span class="pill ' + $vClass + '">' + (E $vText) + '</span></section>')
+    if ($Live) { W '<div class="tip">Run from inside X-Plane while it was running, so the notes taken from Log.txt cover this session so far. To fix anything, quit X-Plane first, then use option 4 (Fix install problems) in X-Plane Troubleshooter.bat. It shows what it will do, asks first, and can undo it.</div>' }
+    else { W '<div class="tip">To fix anything, quit X-Plane, then use option 4 (Fix install problems) in X-Plane Troubleshooter.bat. It shows what it will do, asks first, and can undo it.</div>' }
+    # tiles
+    W '<section class="tiles">'
+    W ('<div class="tile' + $(if ($nP) { ' warn' } else { '' }) + '"><div class="k">Problems</div><div class="v">' + $nP + '</div><div class="s">Installed wrong. Worth fixing.</div></div>')
+    W ('<div class="tile' + $(if ($nW) { ' note' } else { '' }) + '"><div class="k">Warnings</div><div class="v">' + $nW + '</div><div class="s">Probably not what you want. Check them.</div></div>')
+    W ('<div class="tile"><div class="k">Notes</div><div class="v">' + $nI + '</div><div class="s">Good to know. Usually nothing to do.</div></div>')
+    W '</section>'
+    # findings, one card per severity
+    $n = 0
+    foreach ($sv in @(@('PROBLEM', 'Problems', 'warn', 'Installed wrong: X-Plane won''t use these as intended.'),
+                      @('WARNING', 'Warnings', 'note', 'Probably not what you want. Check each one.'),
+                      @('INFO', 'Notes', '', 'Good to know. Usually nothing to do.'))) {
+        $list = @($sorted | Where-Object { $_.Sev -eq $sv[0] })
+        if ($list.Count -eq 0) { continue }
+        W ('<section class="card"><h2>' + $sv[1] + '</h2><p class="lead">' + (E $sv[3]) + '</p>')
+        foreach ($f in $list) {
+            $n++
+            W ('<div class="find"><div class="h"><span class="tag ' + $sv[2] + '">' + $n + '. ' + $f.Sev + '</span><span class="area">' + (E $f.Area) + '</span><span class="item">' + (E $f.Item) + '</span></div>')
+            W ('<p>' + (E $f.What) + '</p>')
+            if ($f.Fix -and @($f.Fix).Count -gt 0) {
+                W '<div class="todo">What to do</div><ol>'
+                $open = $false
+                foreach ($step in $f.Fix) {
+                    if ($step.StartsWith('   ') -and $open) { W ('<div class="more">' + (E $step.Trim()) + '</div>'); continue }
+                    if ($open) { W '</li>' }
+                    W ('<li>' + (E $step.Trim())); $open = $true
+                }
+                if ($open) { W '</li>' }
+                W '</ol>'
+            }
+            W '</div>'
+        }
+        W '</section>'
+    }
+    if ($Findings.Count -eq 0) { W '<section class="card"><h2>Nothing found</h2><p class="lead">Everything looks installed the way X-Plane expects.</p></section>' }
+    W ('<footer><span>This check only LOOKS. It did not move, rename or delete anything.</span><span>' + (E $txtName) + '</span></footer>')
+    W '</div></body></html>'
+    [IO.File]::WriteAllText($htmlOut, $H.ToString(), (New-Object System.Text.UTF8Encoding $false))
+} catch {
+    Write-Host "(The browser version could not be written: $($_.Exception.Message))" -ForegroundColor DarkGray
+    $htmlOut = $null
+}
 
 Write-Host ""
 $col = 'Green'; if ($nW -gt 0) { $col = 'Yellow' }; if ($nP -gt 0) { $col = 'Red' }
@@ -862,4 +962,5 @@ foreach ($f in @($sorted | Where-Object { $_.Sev -ne 'INFO' })) {
 }
 Write-Host ""
 Write-Host "Full report with what to do: $outFile" -ForegroundColor Cyan
+if ($htmlOut) { Write-Host "In your browser: $htmlOut" -ForegroundColor Cyan }
 if (-not $NoOpen) { try { Start-Process notepad.exe -ArgumentList "`"$outFile`"" } catch { } }

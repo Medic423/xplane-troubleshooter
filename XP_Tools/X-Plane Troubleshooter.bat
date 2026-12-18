@@ -9,12 +9,13 @@ if not exist "%TOOLS%..\X-Plane.exe" goto notinstalled
 :menu
 cls
 echo.
-echo   X-PLANE TROUBLESHOOTER  (1.0 beta 1)
+echo   X-PLANE TROUBLESHOOTER  (1.0 beta 3)
 echo   ====================================
+echo   Your post-flight walkaround for X-Plane.
 echo.
 echo   FLYING
 echo     1  Start X-Plane  (saves a backup of your settings first)
-echo     2  Flight report  (what happened on a recent flight)
+echo     2  Flight report  (what happened on a recent flight - opens in your browser)
 echo.
 echo   CHECK AND FIX YOUR ADD-ONS  (quit X-Plane first)
 echo     3  Install Check  (looks for problems - changes nothing)
