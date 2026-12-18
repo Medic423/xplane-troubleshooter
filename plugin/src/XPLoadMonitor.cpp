@@ -51,9 +51,23 @@
 //       HEARTBEAT detail also has gpu_ms=<average of sim/time/gpu_time_per_frame_sec_approx, in ms>
 //                  (X-Plane's own estimate of graphics-card time per frame; compared with frame_ms it
 //                  shows whether the processor or the graphics card is holding the frame rate back)
+//   - 1.0 beta 2 (2026-12-06): after-flight prompt
+//       FLIGHT_COMPLETE  the aircraft has flown, and is now stopped on the ground with the parking brake set
+//                  and every engine off for 15 s. Depending on Plugins > X-Plane Troubleshooter > After each
+//                  flight ([AfterFlight] mode= in the ini: ask / auto / off) the plugin asks "View your
+//                  post-flight walkaround?" in a small window (ask, the default), builds the report straight
+//                  away (auto), or does nothing (off). detail = asked / report opened.
+//       The report window has an "Open full report" button: the browser version (.html) the report script
+//                  writes next to the .txt, opened in the user's default browser.
 //       GFX_SETTINGS  the graphics settings in Output\preferences\X-Plane.prf (renopt_* lines and
 //                  vsync), detail "start: ..." when the plugin starts and "end: ..." when it stops.
 //                  X-Plane writes that file when it quits, so "start" = the settings X-Plane started with.
+//   - 1.0 beta 3 (2026-12-16): Install Check from inside X-Plane
+//       INSTALL_CHECK  the user chose Plugins > X-Plane Troubleshooter > Run Install Check (or the command
+//                  XPLoadMonitor/install_check). The plugin runs XP_Tools\XP-Install-Check.ps1 -Live in a hidden,
+//                  low-priority PowerShell (it only reads files) and shows the result in the report window.
+//                  detail = requested / report shown / report failed / report timed out.
+//                  Report file: XP_Tools\Install_Check_<date_time>_in_sim.txt
 //
 // Each row starts with xp_clock: real time since X-Plane started, which is the
 // clock Log.txt uses (0:47:00.940 style). sim_time is X-Plane's own simulation
@@ -94,7 +108,7 @@
 
 static const char* kPluginName = "XPLoadMonitor";
 static const char* kPluginSig  = "chuck.xploadmonitor";
-static const char* kVersion    = "1.0 beta 1";
+static const char* kVersion    = "1.0 beta 3";
 // Keep this SHORT (under 64 characters). Some aircraft plugins may copy every plugin's description into a
 // small buffer. Suspected cause of the X-Crafts E-Jets erj_functions error "Stack around the variable 'tempc'
 // was corrupted" when loading a flight plan, which began after this text grew to ~150 characters.
@@ -448,8 +462,11 @@ static int            gMenuItem = -1, gItemDetective = -1;
 static XPLMCommandRef gMarkCmd = nullptr;
 static XPLMWindowID   gStatusWin = nullptr;
 static double         gEnableClock = 0;
-enum { kItemStatus = 1, kItemDetective = 2, kItemFolder = 3, kItemBackup = 4 };
+enum { kItemStatus = 1, kItemDetective = 2, kItemFolder = 3, kItemBackup = 4, kItemAfterAsk = 10, kItemAfterAuto = 11, kItemAfterOff = 12 };
+static XPLMMenuID     gAfterMenu = nullptr;
+static int            gAfterParent = -1, gItemAfter[3] = {-1, -1, -1};
 static XPLMCommandRef gReportCmd = nullptr;
+static XPLMCommandRef gInstallCmd = nullptr;   // XPLoadMonitor/install_check (1.0 beta 3)
 
 static void UpdateDetectiveTick()
 {
@@ -500,6 +517,12 @@ static int MarkCommand(XPLMCommandRef, XPLMCommandPhase phase, void*)
 static int ReportCommand(XPLMCommandRef, XPLMCommandPhase phase, void*)
 {
     if (phase == xplm_CommandBegin) StartReport();
+    return 0;
+}
+static void StartInstallCheck();   // below
+static int InstallCommand(XPLMCommandRef, XPLMCommandPhase phase, void*)
+{
+    if (phase == xplm_CommandBegin) StartInstallCheck();
     return 0;
 }
 
@@ -579,6 +602,17 @@ static std::vector<std::string> gRepLines, gRepWrapped;
 static int          gRepWrapChars = 0, gRepScroll = 0;
 static XPLMWindowID gRepWin = nullptr;
 static int gBtnNoteL = 0, gBtnNoteR = 0, gBtnCloseL = 0, gBtnCloseR = 0, gBtnB = 0, gBtnT = 0;   // button hit boxes
+static int gBtnHtmlL = 0, gBtnHtmlR = 0;
+// 1.0 beta 3: the same window also shows the Install Check (XP_Tools\XP-Install-Check.ps1 -Live).
+static bool         gRepInstall = false;        // true = the window holds the Install Check, false = the flight report
+static const char*  RepWhat() { return gRepInstall ? "Install Check" : "flight report"; }
+static std::string ReportHtml()   // the browser version the report script writes next to the .txt
+{
+    std::string h = gRepFile; size_t dot = h.rfind('.');
+    if (dot == std::string::npos) return "";
+    h = h.substr(0, dot) + ".html";
+    return (GetFileAttributesA(h.c_str()) != INVALID_FILE_ATTRIBUTES) ? h : "";
+}
 
 static std::string ToolsDir()
 {
@@ -608,19 +642,24 @@ static void PollReport()   // called every frame from the flight loop; cheap whe
     if (WaitForSingleObject(gRepProc, 0) == WAIT_OBJECT_0) {
         DWORD code = 1; GetExitCodeProcess(gRepProc, &code);
         CloseHandle(gRepProc); gRepProc = nullptr;
+        const char* ev = gRepInstall ? "INSTALL_CHECK" : "END_FLIGHT";
         if (GetFileAttributesA(gRepFile.c_str()) != INVALID_FILE_ATTRIBUTES) {
             LoadReportFile();
-            if (gRepState == kRepReady) XPLMSpeakString("Troubleshooter: your flight report is ready");
+            if (gRepState == kRepReady) XPLMSpeakString(gRepInstall ? "Troubleshooter: the install check is ready"
+                                                                    : "Troubleshooter: your flight report is ready");
         } else {
             gRepState = kRepFailed;
-            char m[200]; snprintf(m, sizeof(m), "The report program stopped without making a report (exit code %lu). Quit X-Plane and run the Flight Report from the Troubleshooter menu instead.", (unsigned long)code);
+            char m[260]; snprintf(m, sizeof(m), "The %s program stopped without making a report (exit code %lu). Quit X-Plane and run %s from X-Plane Troubleshooter.bat instead.",
+                                  RepWhat(), (unsigned long)code, gRepInstall ? "option 3 (Install Check)" : "option 2 (Flight report)");
             gRepMsg = m;
         }
-        WriteRow("END_FLIGHT", 0, gRepState == kRepReady ? "report shown" : "report failed");
-    } else if (std::chrono::duration<double>(std::chrono::steady_clock::now() - gRepStart).count() > 180) {
+        WriteRow(ev, 0, gRepState == kRepReady ? "report shown" : "report failed");
+    } else if (std::chrono::duration<double>(std::chrono::steady_clock::now() - gRepStart).count() > (gRepInstall ? 300 : 180)) {
         TerminateProcess(gRepProc, 1); CloseHandle(gRepProc); gRepProc = nullptr;
-        gRepState = kRepFailed; gRepMsg = "The report took more than 3 minutes and was stopped. Quit X-Plane and run the Flight Report from the Troubleshooter menu instead.";
-        WriteRow("END_FLIGHT", 0, "report timed out");
+        gRepState = kRepFailed;
+        gRepMsg = gRepInstall ? "The Install Check took more than 5 minutes and was stopped. Quit X-Plane and run option 3 (Install Check) from X-Plane Troubleshooter.bat instead."
+                              : "The report took more than 3 minutes and was stopped. Quit X-Plane and run the Flight Report from the Troubleshooter menu instead.";
+        WriteRow(gRepInstall ? "INSTALL_CHECK" : "END_FLIGHT", 0, "report timed out");
     }
 }
 
@@ -651,21 +690,30 @@ static void DrawReport(XPLMWindowID id, void*)
     int cw = 8, ch = 12; XPLMGetFontDimensions(xplmFont_Basic, &cw, &ch, nullptr);
     if (cw <= 0) cw = 8;
     int lh = ch + 3;
-    float white[] = {1.0f, 1.0f, 1.0f}, amber[] = {1.0f, 0.8f, 0.3f}, grey[] = {0.7f, 0.7f, 0.7f}, cyan[] = {0.5f, 0.85f, 1.0f};
+    float white[] = {1.0f, 1.0f, 1.0f}, amber[] = {1.0f, 0.8f, 0.3f}, grey[] = {0.7f, 0.7f, 0.7f}, cyan[] = {0.5f, 0.85f, 1.0f},
+          red[] = {1.0f, 0.45f, 0.4f};
     int x = l + 10, y = t - 16;
     char line[400];
-    // notice at the top: this report covers the flight up to now
-    snprintf(line, sizeof(line), "This report covers your flight up to now (%s) - everything so far is included.", gRepAsOf);
-    XPLMDrawString(amber, x, y, line, nullptr, xplmFont_Proportional); y -= 16;
-    XPLMDrawString(amber, x, y, "Only how the session ends (a normal quit or a crash) is missing until X-Plane has closed.", nullptr, xplmFont_Proportional);
+    if (gRepInstall) {
+        // notice at the top: what the Install Check is, and that fixing needs X-Plane closed
+        snprintf(line, sizeof(line), "Install Check (%s): looks at your add-ons on disk. It only LOOKS - nothing was changed.", gRepAsOf);
+        XPLMDrawString(amber, x, y, line, nullptr, xplmFont_Proportional); y -= 16;
+        XPLMDrawString(amber, x, y, "To fix anything, quit X-Plane first, then use option 4 in X-Plane Troubleshooter.bat.", nullptr, xplmFont_Proportional);
+    } else {
+        // notice at the top: this report covers the flight up to now
+        snprintf(line, sizeof(line), "This report covers your flight up to now (%s) - everything so far is included.", gRepAsOf);
+        XPLMDrawString(amber, x, y, line, nullptr, xplmFont_Proportional); y -= 16;
+        XPLMDrawString(amber, x, y, "Only how the session ends (a normal quit or a crash) is missing until X-Plane has closed.", nullptr, xplmFont_Proportional);
+    }
     y -= 22;
     int contentTop = y, contentBottom = b + 34;
 
     if (gRepState == kRepBuilding) {
         double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - gRepStart).count();
-        snprintf(line, sizeof(line), "Building your flight report... %.0f s", secs);
+        snprintf(line, sizeof(line), gRepInstall ? "Checking your aircraft, scenery and plugins... %.0f s" : "Building your flight report... %.0f s", secs);
         XPLMDrawString(white, x, y, line, nullptr, xplmFont_Proportional); y -= 18;
-        XPLMDrawString(grey, x, y, "X-Plane keeps running normally while it builds. This usually takes 10-30 seconds.", nullptr, xplmFont_Proportional);
+        XPLMDrawString(grey, x, y, gRepInstall ? "X-Plane keeps running normally while it checks. This usually takes about a minute."
+                                               : "X-Plane keeps running normally while it builds. This usually takes 10-30 seconds.", nullptr, xplmFont_Proportional);
     } else if (gRepState == kRepFailed) {
         int wrapW = r - l - 20;
         XPLMDrawString(amber, x, y, gRepMsg.c_str(), &wrapW, xplmFont_Proportional);
@@ -678,7 +726,12 @@ static void DrawReport(XPLMWindowID id, void*)
         for (int i = 0; i < rows && gRepScroll + i < (int)gRepWrapped.size(); i++) {
             const std::string& s = gRepWrapped[gRepScroll + i];
             bool head = !s.empty() && s[0] != ' ' && s.find_first_of("abcdefghijklmnopqrstuvwxyz") == std::string::npos;
-            XPLMDrawString(head ? cyan : white, x, contentTop - i * lh, s.c_str(), nullptr, xplmFont_Basic);
+            float* col = head ? cyan : white;
+            if (gRepInstall && !s.empty() && s[0] != ' ') {   // Install Check finding titles: "3. [WARNING] Scenery: ..."
+                if (s.find("[PROBLEM]") != std::string::npos) col = red;
+                else if (s.find("[WARNING]") != std::string::npos) col = amber;
+            }
+            XPLMDrawString(col, x, contentTop - i * lh, s.c_str(), nullptr, xplmFont_Basic);
         }
         if (maxScroll > 0) {
             snprintf(line, sizeof(line), "Lines %d-%d of %d - scroll with the mouse wheel", gRepScroll + 1,
@@ -688,9 +741,12 @@ static void DrawReport(XPLMWindowID id, void*)
     }
     // buttons along the bottom
     gBtnB = b + 6; gBtnT = b + 24;
-    const char* note = "[ Open in Notepad ]"; const char* close = "[ Close ]";
-    gBtnNoteL = x; gBtnNoteR = x + (int)XPLMMeasureString(xplmFont_Proportional, note, (int)strlen(note));
+    const char* html = "[ Open full report (browser) ]"; const char* note = "[ Open in Notepad ]"; const char* close = "[ Close ]";
+    bool haveHtml = (gRepState == kRepReady) && !ReportHtml().empty();
+    gBtnHtmlL = x; gBtnHtmlR = haveHtml ? x + (int)XPLMMeasureString(xplmFont_Proportional, html, (int)strlen(html)) : x - 20;
+    gBtnNoteL = gBtnHtmlR + 20; gBtnNoteR = gBtnNoteL + (int)XPLMMeasureString(xplmFont_Proportional, note, (int)strlen(note));
     gBtnCloseL = gBtnNoteR + 20; gBtnCloseR = gBtnCloseL + (int)XPLMMeasureString(xplmFont_Proportional, close, (int)strlen(close));
+    if (haveHtml) XPLMDrawString(cyan, gBtnHtmlL, b + 12, html, nullptr, xplmFont_Proportional);
     if (gRepState == kRepReady) XPLMDrawString(cyan, gBtnNoteL, b + 12, note, nullptr, xplmFont_Proportional);
     XPLMDrawString(cyan, gBtnCloseL, b + 12, close, nullptr, xplmFont_Proportional);
 }
@@ -698,7 +754,11 @@ static int ReportClick(XPLMWindowID id, int mx, int my, XPLMMouseStatus st, void
 {
     if (st != xplm_MouseDown) return 1;
     if (my >= gBtnB && my <= gBtnT) {
-        if (mx >= gBtnNoteL && mx <= gBtnNoteR && gRepState == kRepReady)
+        if (mx >= gBtnHtmlL && mx <= gBtnHtmlR && gRepState == kRepReady) {
+            std::string h = ReportHtml();
+            if (!h.empty()) ShellExecuteA(nullptr, "open", h.c_str(), nullptr, nullptr, SW_SHOWNORMAL);   // default browser
+        }
+        else if (mx >= gBtnNoteL && mx <= gBtnNoteR && gRepState == kRepReady)
             ShellExecuteA(nullptr, "open", "notepad.exe", ("\"" + gRepFile + "\"").c_str(), nullptr, SW_SHOWNORMAL);
         else if (mx >= gBtnCloseL && mx <= gBtnCloseR) XPLMSetWindowIsVisible(id, 0);
     }
@@ -726,19 +786,62 @@ static void ShowReportWindow()
         c.decorateAsFloatingWindow = xplm_WindowDecorationRoundRectangle;
         c.layer = xplm_WindowLayerFloatingWindows;
         gRepWin = XPLMCreateWindowEx(&c);
-        if (gRepWin) {
-            XPLMSetWindowTitle(gRepWin, "X-Plane Troubleshooter - Flight report");
-            XPLMSetWindowResizingLimits(gRepWin, 560, 300, 1600, 1400);
-        }
+        if (gRepWin) XPLMSetWindowResizingLimits(gRepWin, 560, 300, 1600, 1400);
     } else {
         XPLMSetWindowIsVisible(gRepWin, 1);
         XPLMBringWindowToFront(gRepWin);
     }
+    if (gRepWin) XPLMSetWindowTitle(gRepWin, gRepInstall ? "X-Plane Troubleshooter - Install Check" : "X-Plane Troubleshooter - Flight report");
+}
+
+static bool ReportBusy()   // only one report program runs at a time (they share the window)
+{
+    if (!gRepProc) return false;
+    ShowReportWindow();
+    XPLMSpeakString(gRepInstall ? "Troubleshooter: the install check is still running" : "Troubleshooter: the report is still being built");
+    return true;
+}
+
+// Runs XP_Tools\XP-Install-Check.ps1 -Live in a hidden, low-priority PowerShell (it only reads files:
+// it never moves, renames or deletes anything) and shows the result in the report window.
+static void StartInstallCheck()
+{
+    if (ReportBusy()) return;
+    gRepInstall = true;
+    time_t now = time(nullptr); struct tm lt; localtime_s(&lt, &now); strftime(gRepAsOf, sizeof(gRepAsOf), "%H:%M", &lt);
+    std::string tools = ToolsDir(), script = tools + "\\XP-Install-Check.ps1";
+    gRepLines.clear(); gRepWrapped.clear(); gRepScroll = 0;
+    if (GetFileAttributesA(script.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        gRepState = kRepFailed;
+        gRepMsg = "Can't find XP_Tools\\XP-Install-Check.ps1. Put the XP_Tools folder inside your X-Plane 12 folder (see the README).";
+        ShowReportWindow(); return;
+    }
+    char stamp[32]; strftime(stamp, sizeof(stamp), "%Y-%m-%d_%H%M%S", &lt);
+    gRepFile = tools + "\\Install_Check_" + stamp + "_in_sim.txt";   // next to the ones option 3 writes
+    DeleteFileA(gRepFile.c_str());
+    std::string cmd = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + script +
+                      "\" -Live -NoOpen -OutFile \"" + gRepFile + "\"";
+    std::vector<char> buf(cmd.begin(), cmd.end()); buf.push_back(0);
+    STARTUPINFOA si = {}; si.cb = sizeof(si);
+    PROCESS_INFORMATION pi = {};
+    if (CreateProcessA(nullptr, buf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
+                       nullptr, tools.c_str(), &si, &pi)) {
+        CloseHandle(pi.hThread);
+        gRepProc = pi.hProcess; gRepStart = std::chrono::steady_clock::now(); gRepState = kRepBuilding;
+        WriteRow("INSTALL_CHECK", 0, "requested");
+        XPLMSpeakString("Troubleshooter: checking your add-ons");
+    } else {
+        gRepState = kRepFailed;
+        char m[160]; snprintf(m, sizeof(m), "Couldn't start PowerShell to run the Install Check (Windows error %lu).", (unsigned long)GetLastError());
+        gRepMsg = m;
+    }
+    ShowReportWindow();
 }
 
 static void StartReport()
 {
-    if (gRepProc) { ShowReportWindow(); XPLMSpeakString("Troubleshooter: the report is still being built"); return; }
+    if (ReportBusy()) return;
+    gRepInstall = false;
     time_t now = time(nullptr); struct tm lt; localtime_s(&lt, &now); strftime(gRepAsOf, sizeof(gRepAsOf), "%H:%M", &lt);
     std::string tools = ToolsDir(), script = tools + "\\XP-Flight-Report.ps1";
     gRepLines.clear(); gRepWrapped.clear(); gRepScroll = 0;
@@ -771,6 +874,108 @@ static void StartReport()
         gRepMsg = m;
     }
     ShowReportWindow();
+}
+
+// ---------- after each flight (1.0 beta 2): "View your post-flight walkaround?" ----------
+// The flight is over when the aircraft has been airborne (over ~500 ft above the ground) and is now on the
+// ground, stopped, with the parking brake set and every engine off, for 15 seconds. Checked once a second.
+enum { kAfterAsk = 0, kAfterAuto = 1, kAfterOff = 2 };
+static int          gAfterMode = kAfterAsk;
+static XPLMDataRef  gOnGround = nullptr, gGroundSpeed = nullptr, gParkBrake = nullptr, gEngRunning = nullptr, gAglM = nullptr;
+static bool         gWasAirborne = false, gEndHandled = false;
+static double       gEndSince = -1;
+static std::chrono::steady_clock::time_point gEndLastCheck;
+static XPLMWindowID gAfterWin = nullptr;
+static int gAftViewL = 0, gAftViewR = 0, gAftNotL = 0, gAftNotR = 0, gAftB = 0, gAftT = 0;
+
+static void LoadAfterMode()
+{
+    std::string ini = IniPath(); if (ini.empty()) return;
+    char v[16] = "";
+    GetPrivateProfileStringA("AfterFlight", "mode", "", v, sizeof(v), ini.c_str());
+    if (!v[0]) { WritePrivateProfileStringA("AfterFlight", "mode", "ask", ini.c_str()); gAfterMode = kAfterAsk; return; }
+    gAfterMode = (_stricmp(v, "auto") == 0) ? kAfterAuto : (_stricmp(v, "off") == 0) ? kAfterOff : kAfterAsk;
+}
+static void SaveAfterMode()
+{
+    std::string ini = IniPath(); if (ini.empty()) return;
+    WritePrivateProfileStringA("AfterFlight", "mode", gAfterMode == kAfterAuto ? "auto" : (gAfterMode == kAfterOff ? "off" : "ask"), ini.c_str());
+}
+
+static void DrawAfter(XPLMWindowID id, void*)
+{
+    int l, t, r, b; XPLMGetWindowGeometry(id, &l, &t, &r, &b);
+    float white[] = {1.0f, 1.0f, 1.0f}, grey[] = {0.7f, 0.7f, 0.7f}, cyan[] = {0.5f, 0.85f, 1.0f};
+    int x = l + 12, y = t - 22;
+    char line[200];
+    XPLMDrawString(cyan, x, y, "FLIGHT COMPLETE", nullptr, xplmFont_Proportional); y -= 20;
+    int marks = gMarkCount - gCancelCount, stalls = gStallCount.load();
+    snprintf(line, sizeof(line), "%.0f min recorded  |  %d mark%s  |  %d freeze%s of a second or more",
+             (XPClock() - gEnableClock) / 60.0, marks, marks == 1 ? "" : "s", stalls, stalls == 1 ? "" : "s");
+    XPLMDrawString(white, x, y, line, nullptr, xplmFont_Proportional); y -= 24;
+    XPLMDrawString(white, x, y, "View your post-flight walkaround?", nullptr, xplmFont_Proportional); y -= 30;
+    const char* view = "[ View report ]"; const char* later = "[ Not now ]";
+    gAftB = y - 6; gAftT = y + 12;
+    gAftViewL = x; gAftViewR = x + (int)XPLMMeasureString(xplmFont_Proportional, view, (int)strlen(view));
+    gAftNotL = gAftViewR + 24; gAftNotR = gAftNotL + (int)XPLMMeasureString(xplmFont_Proportional, later, (int)strlen(later));
+    XPLMDrawString(cyan, gAftViewL, y, view, nullptr, xplmFont_Proportional);
+    XPLMDrawString(cyan, gAftNotL, y, later, nullptr, xplmFont_Proportional);
+    XPLMDrawString(grey, x, b + 10, "Change this: Plugins > X-Plane Troubleshooter > After each flight", nullptr, xplmFont_Proportional);
+}
+static int AfterClick(XPLMWindowID id, int mx, int my, XPLMMouseStatus st, void*)
+{
+    if (st != xplm_MouseDown) return 1;
+    if (my >= gAftB && my <= gAftT) {
+        if (mx >= gAftViewL && mx <= gAftViewR) { XPLMSetWindowIsVisible(id, 0); WriteRow("FLIGHT_COMPLETE", 0, "view report"); StartReport(); }
+        else if (mx >= gAftNotL && mx <= gAftNotR) { XPLMSetWindowIsVisible(id, 0); WriteRow("FLIGHT_COMPLETE", 0, "not now"); }
+    }
+    return 1;
+}
+static void ShowAfterPrompt()
+{
+    if (!gAfterWin) {
+        int sl, st, sr, sb; XPLMGetScreenBoundsGlobal(&sl, &st, &sr, &sb);
+        int w = 470, h = 150;
+        XPLMCreateWindow_t c = {};
+        c.structSize = sizeof(c);
+        c.left = sl + (sr - sl - w) / 2; c.right = c.left + w; c.top = st - 140; c.bottom = c.top - h;
+        c.visible = 1;
+        c.drawWindowFunc = DrawAfter; c.handleMouseClickFunc = AfterClick; c.handleRightClickFunc = StatusClick;
+        c.handleKeyFunc = StatusKey; c.handleCursorFunc = StatusCursor; c.handleMouseWheelFunc = StatusWheel;
+        c.decorateAsFloatingWindow = xplm_WindowDecorationRoundRectangle;
+        c.layer = xplm_WindowLayerFloatingWindows;
+        gAfterWin = XPLMCreateWindowEx(&c);
+        if (gAfterWin) XPLMSetWindowTitle(gAfterWin, "X-Plane Troubleshooter");
+    } else {
+        XPLMSetWindowIsVisible(gAfterWin, 1);
+        XPLMBringWindowToFront(gAfterWin);
+    }
+}
+
+static void ResetFlightEnd() { gWasAirborne = false; gEndHandled = false; gEndSince = -1; }
+
+static void CheckFlightEnd()   // called every frame; does its work once a second
+{
+    if (gAfterMode == kAfterOff || !gOnGround) return;
+    auto now = std::chrono::steady_clock::now();
+    if (std::chrono::duration<double>(now - gEndLastCheck).count() < 1.0) return;
+    gEndLastCheck = now;
+    bool ground = XPLMGetDatai(gOnGround) != 0;
+    float agl = gAglM ? XPLMGetDataf(gAglM) : 0.0f;
+    if (!ground && agl > 150.0f) { if (!gWasAirborne) gEndHandled = false; gWasAirborne = true; }   // 150 m = ~500 ft
+    if (!gWasAirborne || gEndHandled) { gEndSince = -1; return; }
+    float gs = gGroundSpeed ? XPLMGetDataf(gGroundSpeed) : 0.0f;
+    float brake = gParkBrake ? XPLMGetDataf(gParkBrake) : 1.0f;
+    int eng[16] = {0}; int n = gEngRunning ? XPLMGetDatavi(gEngRunning, eng, 0, 16) : 0;
+    bool anyRunning = false; for (int i = 0; i < n && i < 16; i++) if (eng[i]) anyRunning = true;
+    bool parked = ground && gs < 0.5f && brake >= 0.9f && !anyRunning;
+    if (!parked) { gEndSince = -1; return; }
+    double t = XPClock();
+    if (gEndSince < 0) { gEndSince = t; return; }
+    if (t - gEndSince < 15.0) return;
+    gEndHandled = true; gWasAirborne = false; gEndSince = -1;
+    if (gAfterMode == kAfterAuto) { WriteRow("FLIGHT_COMPLETE", 0, "report opened"); StartReport(); }
+    else { WriteRow("FLIGHT_COMPLETE", 0, "asked"); ShowAfterPrompt(); XPLMSpeakString("Troubleshooter: flight complete"); }
 }
 
 // ---------- settings backup when X-Plane starts, and this flight's Log.txt at shutdown ----------
@@ -869,9 +1074,19 @@ static void UpdateBackupTick()
     if (gMenu && gItemBackup >= 0) XPLMCheckMenuItem(gMenu, gItemBackup, gBackupOn ? xplm_Menu_Checked : xplm_Menu_Unchecked);
 }
 
+static void UpdateAfterTicks()
+{
+    if (!gAfterMenu) return;
+    for (int i = 0; i < 3; i++)
+        if (gItemAfter[i] >= 0) XPLMCheckMenuItem(gAfterMenu, gItemAfter[i], gAfterMode == i ? xplm_Menu_Checked : xplm_Menu_Unchecked);
+}
+
 static void MenuHandler(void*, void* item)
 {
     switch ((int)(intptr_t)item) {
+        case kItemAfterAsk:  gAfterMode = kAfterAsk;  SaveAfterMode(); UpdateAfterTicks(); break;
+        case kItemAfterAuto: gAfterMode = kAfterAuto; SaveAfterMode(); UpdateAfterTicks(); break;
+        case kItemAfterOff:  gAfterMode = kAfterOff;  SaveAfterMode(); UpdateAfterTicks(); break;
         case kItemStatus:    ShowStatus(); break;
         case kItemDetective: SetDetective(!gDetectiveOn); break;
         case kItemFolder:    OpenToolsFolder(); break;
@@ -889,25 +1104,41 @@ static void BuildTroubleshooterMenu()
     if (gMarkCmd) XPLMRegisterCommandHandler(gMarkCmd, MarkCommand, 1, nullptr);
     gReportCmd = XPLMCreateCommand("XPLoadMonitor/flight_report", "X-Plane Troubleshooter: show the flight report so far");
     if (gReportCmd) XPLMRegisterCommandHandler(gReportCmd, ReportCommand, 1, nullptr);
+    gInstallCmd = XPLMCreateCommand("XPLoadMonitor/install_check", "X-Plane Troubleshooter: run the Install Check (looks for add-on problems)");
+    if (gInstallCmd) XPLMRegisterCommandHandler(gInstallCmd, InstallCommand, 1, nullptr);
     XPLMMenuID plugins = XPLMFindPluginsMenu();
     gMenuItem = XPLMAppendMenuItem(plugins, "X-Plane Troubleshooter", nullptr, 0);
     gMenu = XPLMCreateMenu("X-Plane Troubleshooter", plugins, gMenuItem, MenuHandler, nullptr);
     if (!gMenu) return;
     if (gMarkCmd) XPLMAppendMenuItemWithCommand(gMenu, "Mark this moment  (press twice quickly = flight report)", gMarkCmd);
     if (gReportCmd) XPLMAppendMenuItemWithCommand(gMenu, "Show flight report (up to now)", gReportCmd);
+    if (gInstallCmd) XPLMAppendMenuItemWithCommand(gMenu, "Run Install Check (looks for add-on problems - changes nothing)", gInstallCmd);
     XPLMAppendMenuItem(gMenu, "Status...", (void*)(intptr_t)kItemStatus, 0);
     XPLMAppendMenuSeparator(gMenu);
     gItemDetective = XPLMAppendMenuItem(gMenu, "Stall detective (looks at what X-Plane is doing during a freeze)", (void*)(intptr_t)kItemDetective, 0);
     gItemBackup = XPLMAppendMenuItem(gMenu, "Back up settings when X-Plane starts", (void*)(intptr_t)kItemBackup, 0);
+    gAfterParent = XPLMAppendMenuItem(gMenu, "After each flight", nullptr, 0);
+    gAfterMenu = XPLMCreateMenu("After each flight", gMenu, gAfterParent, MenuHandler, nullptr);
+    if (gAfterMenu) {
+        gItemAfter[kAfterAsk]  = XPLMAppendMenuItem(gAfterMenu, "Ask me if I want the report", (void*)(intptr_t)kItemAfterAsk, 0);
+        gItemAfter[kAfterAuto] = XPLMAppendMenuItem(gAfterMenu, "Show the report automatically", (void*)(intptr_t)kItemAfterAuto, 0);
+        gItemAfter[kAfterOff]  = XPLMAppendMenuItem(gAfterMenu, "Do nothing", (void*)(intptr_t)kItemAfterOff, 0);
+    }
     XPLMAppendMenuItem(gMenu, "Open Troubleshooter folder", (void*)(intptr_t)kItemFolder, 0);
-    UpdateDetectiveTick(); UpdateBackupTick();
+    LoadAfterMode();
+    UpdateDetectiveTick(); UpdateBackupTick(); UpdateAfterTicks();
 }
 
 static void RemoveTroubleshooterMenu()
 {
     if (gStatusWin) { XPLMDestroyWindow(gStatusWin); gStatusWin = nullptr; }
     if (gRepWin) { XPLMDestroyWindow(gRepWin); gRepWin = nullptr; }
+    if (gAfterWin) { XPLMDestroyWindow(gAfterWin); gAfterWin = nullptr; }
+    if (gAfterMenu) { XPLMDestroyMenu(gAfterMenu); gAfterMenu = nullptr; }
+    for (int i = 0; i < 3; i++) gItemAfter[i] = -1;
+    gAfterParent = -1;
     if (gReportCmd) XPLMUnregisterCommandHandler(gReportCmd, ReportCommand, 1, nullptr);
+    if (gInstallCmd) XPLMUnregisterCommandHandler(gInstallCmd, InstallCommand, 1, nullptr);
     if (gRepProc) { CloseHandle(gRepProc); gRepProc = nullptr; }   // a running report just finishes on its own
     if (gMarkCmd) XPLMUnregisterCommandHandler(gMarkCmd, MarkCommand, 1, nullptr);
     if (gMenu) { XPLMDestroyMenu(gMenu); gMenu = nullptr; }
@@ -946,6 +1177,7 @@ static float FrameCallback(float, float, int, void*)
     CheckCabinAlerts();
     PollReport();
     PollBackup();
+    CheckFlightEnd();
     return -1.0f;   // call again next frame
 }
 
@@ -964,6 +1196,11 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc)
     gAltFt   = XPLMFindDataRef("sim/cockpit2/gauges/indicators/altitude_ft_pilot");
     gSunPitch = XPLMFindDataRef("sim/graphics/scenery/sun_pitch_degrees");
     gGpuTime  = XPLMFindDataRef("sim/time/gpu_time_per_frame_sec_approx");
+    gOnGround    = XPLMFindDataRef("sim/flightmodel/failures/onground_any");      // end of flight (1.0 beta 2)
+    gGroundSpeed = XPLMFindDataRef("sim/flightmodel/position/groundspeed");       // m/s
+    gParkBrake   = XPLMFindDataRef("sim/cockpit2/controls/parking_brake_ratio");  // 0..1
+    gEngRunning  = XPLMFindDataRef("sim/flightmodel/engine/ENGN_running");        // int[16]
+    gAglM        = XPLMFindDataRef("sim/flightmodel/position/y_agl");             // m above the ground
 
     gCabAlt    = XPLMFindDataRef("sim/cockpit2/pressurization/indicators/cabin_altitude_ft");
     gCabVvi    = XPLMFindDataRef("sim/cockpit2/pressurization/indicators/cabin_vvi_fpm");
@@ -1029,6 +1266,8 @@ PLUGIN_API void XPluginDisable(void)
     SaveFlightLog();
     if (gStatusWin) XPLMSetWindowIsVisible(gStatusWin, 0);
     if (gRepWin) XPLMSetWindowIsVisible(gRepWin, 0);
+    if (gAfterWin) XPLMSetWindowIsVisible(gAfterWin, 0);
+    ResetFlightEnd();
     if (gLoop) { XPLMDestroyFlightLoop(gLoop); gLoop = nullptr; }
     gSimRunning = false;
     if (gLoader.joinable()) gLoader.join();
@@ -1057,6 +1296,8 @@ PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int msg, void* param)
     char d[48]; snprintf(d, sizeof(d), "param=%lld", (long long)(intptr_t)param);
     WriteRow(name, 0, d);
 
+    // A new aircraft or a new flight starts the after-flight watch again.
+    if (msg == XPLM_MSG_PLANE_LOADED && (intptr_t)param == 0) ResetFlightEnd();
     // New flight / reposition: X-Plane reloads airports around the new spot, so start fresh.
     if (msg == XPLM_MSG_AIRPORT_LOADED && gIndexAnnounced) {
         std::fill(gState.begin(), gState.end(), 0);
