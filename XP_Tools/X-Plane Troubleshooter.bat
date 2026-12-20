@@ -11,7 +11,7 @@ cls
 echo.
 echo   X-PLANE TROUBLESHOOTER  (1.0 beta 3)
 echo   ====================================
-echo   Your post-flight walkaround for X-Plane.
+echo   A flight data recorder for X-Plane 12 performance.
 echo.
 echo   FLYING
 echo     1  Start X-Plane  (saves a backup of your settings first)

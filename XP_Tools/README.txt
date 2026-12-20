@@ -92,8 +92,8 @@ any of them in Notepad to see exactly what they do.
        Troubleshooter > Mark this moment. The Flight Report then shows what was
        happening at that exact moment - no need to note the time.
 2. After the flight - still inside X-Plane - park, set the parking brake and
-   shut the engines down. After 15 seconds a small window asks "View your
-   post-flight walkaround?". Click View report: it opens in a window in
+   shut the engines down. After 15 seconds a small window asks "View your flight
+   report?". Click View report: it opens in a window in
    X-Plane after 10-30 seconds. Read the AT A GLANCE box at the top.
    "Open full report (browser)" shows the same report with a chart.
    You can also ask for it any time: press Mark twice quickly, or choose

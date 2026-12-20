@@ -181,7 +181,7 @@ function Clock([double]$t) {
     if ($sessionStart) { return ("{0} ({1})" -f $sessionStart.AddSeconds($t).ToString('HH:mm'), $when) }
     return $when
 }
-$Tagline = 'Your post-flight walkaround for X-Plane.'
+$Tagline = 'A flight data recorder for X-Plane 12 performance.'
 function HM([double]$t) { if ($sessionStart) { return $sessionStart.AddSeconds($t).ToString('HH:mm') }; return ("{0:N0} min in" -f ($t / 60)) }
 function PosAlt([double]$t) { $near = $hb | Sort-Object { [Math]::Abs($_.t - $t) } | Select-Object -First 1; if (-not $near) { return 0 }; return (Num $near.alt_ft) }
 function AltText($r) { $a = Num $r.alt_ft; if ($a -le 0) { return 'on the ground' }; return ("at {0:N0} ft" -f $a) }

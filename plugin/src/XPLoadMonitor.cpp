@@ -55,7 +55,7 @@
 //       FLIGHT_COMPLETE  the aircraft has flown, and is now stopped on the ground with the parking brake set
 //                  and every engine off for 15 s. Depending on Plugins > X-Plane Troubleshooter > After each
 //                  flight ([AfterFlight] mode= in the ini: ask / auto / off) the plugin asks "View your
-//                  post-flight walkaround?" in a small window (ask, the default), builds the report straight
+//                  flight report?" in a small window (ask, the default), builds the report straight
 //                  away (auto), or does nothing (off). detail = asked / report opened.
 //       The report window has an "Open full report" button: the browser version (.html) the report script
 //                  writes next to the .txt, opened in the user's default browser.
@@ -876,7 +876,7 @@ static void StartReport()
     ShowReportWindow();
 }
 
-// ---------- after each flight (1.0 beta 2): "View your post-flight walkaround?" ----------
+// ---------- after each flight (1.0 beta 2): "View your flight report?" ----------
 // The flight is over when the aircraft has been airborne (over ~500 ft above the ground) and is now on the
 // ground, stopped, with the parking brake set and every engine off, for 15 seconds. Checked once a second.
 enum { kAfterAsk = 0, kAfterAuto = 1, kAfterOff = 2 };
@@ -913,7 +913,7 @@ static void DrawAfter(XPLMWindowID id, void*)
     snprintf(line, sizeof(line), "%.0f min recorded  |  %d mark%s  |  %d freeze%s of a second or more",
              (XPClock() - gEnableClock) / 60.0, marks, marks == 1 ? "" : "s", stalls, stalls == 1 ? "" : "s");
     XPLMDrawString(white, x, y, line, nullptr, xplmFont_Proportional); y -= 24;
-    XPLMDrawString(white, x, y, "View your post-flight walkaround?", nullptr, xplmFont_Proportional); y -= 30;
+    XPLMDrawString(white, x, y, "View your flight report?", nullptr, xplmFont_Proportional); y -= 30;
     const char* view = "[ View report ]"; const char* later = "[ Not now ]";
     gAftB = y - 6; gAftT = y + 12;
     gAftViewL = x; gAftViewR = x + (int)XPLMMeasureString(xplmFont_Proportional, view, (int)strlen(view));
