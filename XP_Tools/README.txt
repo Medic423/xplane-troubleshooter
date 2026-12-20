@@ -1,6 +1,6 @@
 X-PLANE TROUBLESHOOTER  1.0 beta 3
 ==================================================
-Your post-flight walkaround for X-Plane.
+A flight data recorder for X-Plane 12 performance.
 For X-Plane 12 on Windows 10 or 11.
 
 It helps you find out WHY X-Plane stutters, freezes, loses frame rate or

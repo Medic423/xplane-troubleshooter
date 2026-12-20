@@ -1,6 +1,6 @@
 # X-Plane Troubleshooter (beta)
 
-*Your post-flight walkaround for X-Plane.*
+*A flight data recorder for X-Plane 12 performance.*
 
 ## Download
 
